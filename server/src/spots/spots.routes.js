@@ -2,7 +2,8 @@ import { Router } from "express";
 import { prisma } from "../db.js";
 import { parseId } from "../ids.js";
 import { requireAuth } from "../middleware/require-auth.js";
-import { validateSpot } from "./spots.validation.js";
+import { getRatingStats } from "../reviews/reviews.service.js";
+import { validateSpot, validateSpotSearch } from "./spots.validation.js";
 
 export const spotsRouter = Router();
 
@@ -20,13 +21,41 @@ const SPOT_FIELDS = {
     createdBy: { select: { id: true, username: true } },
 };
 
+// Prisma's `contains` becomes SQL LIKE, where % means "anything" and _ means
+// "any one character". Put a backslash in front of them (and of backslash
+// itself) so a search for "50%" finds the text "50%", not every spot.
+function escapeLike(text) {
+    return text.replace(/[\\%_]/g, "\\$&");
+}
+
+// GET /spots?search=pizza&category=Restaurant: best-rated first.
 spotsRouter.get("/", async (req, res) => {
+    const { errors, data } = validateSpotSearch(req.query);
+    if (Object.keys(errors).length > 0) {
+        return res.status(400).json({ errors });
+    }
+
+    // Only filter by what was actually given.
+    const where = {};
+    if (data.search) where.name = { contains: escapeLike(data.search), mode: "insensitive" };
+    if (data.category) where.category = data.category;
+
     const spots = await prisma.spot.findMany({
+        where,
         select: SPOT_FIELDS,
         // Newest first; id breaks ties when two spots share a timestamp.
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
-    res.json(spots);
+
+    const stats = await getRatingStats(spots.map((spot) => spot.id));
+    const ranked = spots.map((spot) => ({ ...spot, ...stats.get(spot.id) }));
+
+    // Best weighted score first, then the most reviews. JavaScript's sort is
+    // stable, so spots that tie on both keep the newest-first order from above.
+    ranked.sort((a, b) => b.score - a.score || b.reviewCount - a.reviewCount);
+
+    // The score is only for sorting; responses show the plain average.
+    res.json(ranked.map(({ score, ...spot }) => spot));
 });
 
 // Signed-in users only: requireAuth answers 401 before this code runs.
