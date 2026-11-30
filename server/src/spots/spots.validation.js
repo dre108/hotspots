@@ -43,3 +43,32 @@ export function validateSpot(body) {
         data: { name: checkedName.clean, category, address: checkedAddress.clean },
     };
 }
+
+// Checks the search box and category filter on GET /spots.
+// Both are optional: a missing or blank one just means "don't filter by it."
+export function validateSpotSearch(query) {
+    const errors = {};
+    const { search, category } = query ?? {};
+    const data = {};
+
+    if (search !== undefined) {
+        // ?search=a&search=b arrives as an array, not text.
+        if (typeof search !== "string") {
+            errors.search = "Search must be a single piece of text.";
+        } else if ([...search.trim()].length > NAME_MAX) {
+            errors.search = `Search must be at most ${NAME_MAX} characters.`;
+        } else if (search.trim() !== "") {
+            data.search = search.trim();
+        }
+    }
+
+    if (category !== undefined && category !== "") {
+        if (!CATEGORIES.includes(category)) {
+            errors.category = `Category must be one of: ${CATEGORIES.join(", ")}.`;
+        } else {
+            data.category = category;
+        }
+    }
+
+    return { errors, data };
+}
