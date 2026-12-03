@@ -72,3 +72,27 @@ export function validateSpotSearch(query) {
 
     return { errors, data };
 }
+
+export const HOTSPOTS_DEFAULT_LIMIT = 10;
+export const HOTSPOTS_MAX_LIMIT = 50;
+
+// Checks GET /hotspots: the same search and category filters as GET /spots,
+// plus how many to return. A missing or blank limit means the default.
+export function validateHotspotQuery(query) {
+    const { errors, data } = validateSpotSearch(query);
+    const { limit } = query ?? {};
+    data.limit = HOTSPOTS_DEFAULT_LIMIT;
+
+    if (limit !== undefined && limit !== "") {
+        // Query values arrive as text, so accept digits only: "abc", "2.5",
+        // "-1" and "1e2" are all mistakes, and ?limit=1&limit=2 is an array.
+        const n = typeof limit === "string" && /^\d+$/.test(limit) ? Number(limit) : NaN;
+        if (!(n >= 1 && n <= HOTSPOTS_MAX_LIMIT)) {
+            errors.limit = `Limit must be a whole number from 1 to ${HOTSPOTS_MAX_LIMIT}.`;
+        } else {
+            data.limit = n;
+        }
+    }
+
+    return { errors, data };
+}
