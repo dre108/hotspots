@@ -18,11 +18,6 @@ app.get("/health", (req, res) => {
     res.json({ status: "ok"});
 });
 
-app.get("/hello/:name", (req, res) => {
-    const { name } = req.params;
-    res.json({ message: `Welcome to Hotspots, ${name}!` });
-});
-
 // Must stay last: Express only sends errors to handlers registered after the routes.
 app.use(errorHandler);
 
