@@ -25,7 +25,7 @@ export function isHotspot(sum, count) {
 }
 
 // Rating numbers for many spots in one database query.
-// Returns a Map: spot id -> { reviewCount, averageRating, score }.
+// Returns a Map: spot id -> { reviewCount, averageRating, isHotspot, score }.
 export async function getRatingStats(spotIds) {
     // Ask the database to group reviews by spot and add them up.
     const groups = await prisma.review.groupBy({
@@ -39,7 +39,12 @@ export async function getRatingStats(spotIds) {
     // reviews don't show up in the database's answer at all.
     const stats = new Map();
     for (const id of spotIds) {
-        stats.set(id, { reviewCount: 0, averageRating: null, score: weightedRating(0, 0) });
+        stats.set(id, {
+            reviewCount: 0,
+            averageRating: null,
+            isHotspot: isHotspot(0, 0),
+            score: weightedRating(0, 0),
+        });
     }
 
     // Then fill in the spots that do have reviews.
@@ -49,6 +54,7 @@ export async function getRatingStats(spotIds) {
         stats.set(group.spotId, {
             reviewCount: count,
             averageRating: sum / count,
+            isHotspot: isHotspot(sum, count),
             score: weightedRating(sum, count),
         });
     }
