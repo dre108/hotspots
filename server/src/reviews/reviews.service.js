@@ -11,6 +11,19 @@ export function weightedRating(sum, count) {
     return (sum + PRIOR_WEIGHT * PRIOR_RATING) / (count + PRIOR_WEIGHT);
 }
 
+// The hotspot rule: enough reviews, and a high enough plain average.
+// It uses the real reviews only, never the ghost reviews above: ghosts are
+// for ranking, and they would drag a spot sitting exactly on the line
+// (5 reviews averaging 4.0) down to a score of 3.5.
+export const HOTSPOT_MIN_REVIEWS = 5;
+export const HOTSPOT_MIN_AVERAGE = 4;
+
+export function isHotspot(sum, count) {
+    // "average >= 4" written as "sum >= 4 * count": the same test without
+    // dividing, so a spot with no reviews needs no special case.
+    return count >= HOTSPOT_MIN_REVIEWS && sum >= HOTSPOT_MIN_AVERAGE * count;
+}
+
 // Rating numbers for many spots in one database query.
 // Returns a Map: spot id -> { reviewCount, averageRating, score }.
 export async function getRatingStats(spotIds) {
