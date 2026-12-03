@@ -4,6 +4,8 @@ import { hash, verify } from "@node-rs/argon2";
 import { prisma } from "../db.js";
 import { validateLogin, validateSignup } from "./auth.validation.js";
 import { createToken } from "./tokens.js";
+import { clearAuthCookie, setAuthCookie } from "./cookie.js";
+import { requireAuth, signInRequired } from "../middleware/require-auth.js";
 
 export const authRouter = Router();
 
@@ -66,5 +68,27 @@ authRouter.post("/login", async (req, res) => {
 
     const { passwordHash, ...user } = found;
     const token = await createToken(user);
+    // The browser app is logged in by the HttpOnly cookie and never reads the
+    // token. It stays in the body for clients that send a Bearer header.
+    setAuthCookie(res, token);
     return res.json({ token, user });
+});
+
+// Who is logged in? The browser app asks this when it loads, because it can't
+// read the HttpOnly cookie itself.
+authRouter.get("/me", requireAuth, async (req, res) => {
+    const user = await prisma.user.findUnique({ where: { id: req.user.id }, select: USER_FIELDS });
+    if (!user) {
+        // A valid token for an account that no longer exists.
+        clearAuthCookie(res);
+        return signInRequired(res);
+    }
+    return res.json(user);
+});
+
+// No sign-in required: logging out twice, or with an expired cookie, still
+// ends with no cookie, which is all logging out has to do.
+authRouter.post("/logout", (req, res) => {
+    clearAuthCookie(res);
+    return res.status(204).end();
 });

@@ -1,4 +1,5 @@
 import express from "express";
+import cookieParser from "cookie-parser";
 import { authRouter } from "./auth/auth.routes.js";
 import { spotsRouter } from "./spots/spots.routes.js";
 import { reviewsRouter } from "./reviews/reviews.routes.js";
@@ -9,6 +10,8 @@ import { errorHandler } from "./middleware/error-handler.js";
 export const app = express();
 
 app.use(express.json());
+// Reads the Cookie header into req.cookies (Express doesn't on its own).
+app.use(cookieParser());
 
 app.use("/auth", authRouter);
 app.use("/spots", spotsRouter);

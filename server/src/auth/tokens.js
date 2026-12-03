@@ -3,7 +3,8 @@ import { SignJWT, jwtVerify } from "jose";
 // HS256 needs a key at least as long as its 256-bit hash (RFC 7518, section 3.2).
 const MIN_SECRET_BYTES = 32;
 const ALGORITHM = "HS256";
-const TOKEN_LIFETIME = "1h";
+// One hour. The login cookie uses the same number so both run out together.
+export const TOKEN_LIFETIME_SECONDS = 60 * 60;
 
 // Checked once, when the server starts: a missing or weak secret should stop
 // the server with a clear message, not fail later on someone's login.
@@ -18,7 +19,8 @@ export async function createToken(user) {
         .setProtectedHeader({ alg: ALGORITHM })
         .setSubject(String(user.id)) // "sub" (subject) = who the token is about
         .setIssuedAt()
-        .setExpirationTime(TOKEN_LIFETIME)
+        // A string: jose reads a bare number as a date, not a duration.
+        .setExpirationTime(`${TOKEN_LIFETIME_SECONDS}s`)
         .sign(key);
 }
 
