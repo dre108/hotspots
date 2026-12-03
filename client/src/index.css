@@ -148,3 +148,26 @@ main {
     font-size: 0.8rem;
     font-weight: 700;
 }
+
+/* Spot page: reviews, newest first. */
+.review-list {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 0.75rem;
+}
+
+.review {
+    padding: 0.75rem 1rem;
+    border-left: 3px solid #8888;
+}
+
+.review p {
+    margin: 0;
+}
+
+.review-comment {
+    margin-top: 0.25rem;
+    /* Keep the line breaks the reviewer typed. */
+    white-space: pre-line;
+}
