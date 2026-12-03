@@ -28,6 +28,15 @@ function escapeLike(text) {
     return text.replace(/[\\%_]/g, "\\$&");
 }
 
+// One spot plus its rating numbers (reviewCount, averageRating, isHotspot),
+// the same shape the list returns. The score is only for sorting the list,
+// so it's left out here.
+async function withRatingStats(spot) {
+    const stats = await getRatingStats([spot.id]);
+    const { score, ...rating } = stats.get(spot.id);
+    return { ...spot, ...rating };
+}
+
 // GET /spots?search=pizza&category=Restaurant: best-rated first.
 spotsRouter.get("/", async (req, res) => {
     const { errors, data } = validateSpotSearch(req.query);
@@ -72,7 +81,7 @@ spotsRouter.post("/", requireAuth, async (req, res) => {
     });
 
     // RFC 9110 section 15.3.2: a 201 names the new resource in the Location header.
-    res.status(201).location(`/spots/${spot.id}`).json(spot);
+    res.status(201).location(`/spots/${spot.id}`).json(await withRatingStats(spot));
 });
 
 spotsRouter.get("/:id", async (req, res) => {
@@ -86,5 +95,5 @@ spotsRouter.get("/:id", async (req, res) => {
         return res.status(404).json({ error: "Spot not found." });
     }
 
-    res.json(spot);
+    res.json(await withRatingStats(spot));
 });
