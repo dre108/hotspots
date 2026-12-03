@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "dev": "node --env-file=.env --watch src/index.js",
+    "dev": "node --import ./src/load-env.js --watch-path=./src --watch-path=./.env src/index.js",
     "test": "vitest run",
     "test:watch": "vitest"
   },
