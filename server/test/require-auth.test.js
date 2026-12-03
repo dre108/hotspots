@@ -1,5 +1,6 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import express from "express";
+import cookieParser from "cookie-parser";
 import request from "supertest";
 import { SignJWT, decodeJwt } from "jose";
 import { requireAuth } from "../src/middleware/require-auth.js";
@@ -22,6 +23,7 @@ const realKey = () => new TextEncoder().encode(process.env.JWT_SECRET);
 const routeRan = vi.fn();
 function makeTestApp() {
     const testApp = express();
+    testApp.use(cookieParser());
     testApp.get("/private", requireAuth, (req, res) => {
         routeRan();
         res.json({ user: req.user });
@@ -108,6 +110,49 @@ describe("requireAuth", () => {
         const res = await getPrivate(`Bearer ${token}`);
 
         expect(res.status).toBe(401);
+    });
+
+    describe("login cookie", () => {
+        function getPrivateWithCookie(cookie, authorization) {
+            const req = request(makeTestApp()).get("/private").set("Cookie", cookie);
+            return authorization === undefined ? req : req.set("Authorization", authorization);
+        }
+
+        it("lets a valid token in the hotspots_token cookie through", async () => {
+            const res = await getPrivateWithCookie(`hotspots_token=${await createToken(USER)}`);
+
+            expect(res.status).toBe(200);
+            expect(res.body.user).toEqual({ id: 42, username: "auth_test" });
+        });
+
+        it.each([
+            ["a garbled token", "hotspots_token=not-a-real-token"],
+            ["an empty cookie", "hotspots_token="],
+            ["a token under another cookie name", async () => `other=${await createToken(USER)}`],
+        ])("returns 401 for %s, without running the route", async (_, cookie) => {
+            const res = await getPrivateWithCookie(typeof cookie === "function" ? await cookie() : cookie);
+
+            expect(res.status).toBe(401);
+            expect(res.body).toEqual(SIGN_IN_REQUIRED);
+            expect(routeRan).not.toHaveBeenCalled();
+        });
+
+        it("judges a request with an Authorization header on the header alone", async () => {
+            const res = await getPrivateWithCookie(`hotspots_token=${await createToken(USER)}`, "Basic ZHJlOnBhc3N3b3Jk");
+
+            expect(res.status).toBe(401);
+            expect(routeRan).not.toHaveBeenCalled();
+        });
+
+        it("uses the header's user when both a header and a cookie are sent", async () => {
+            const res = await getPrivateWithCookie(
+                `hotspots_token=${await createToken({ id: 7, username: "cookie_user" })}`,
+                `Bearer ${await createToken(USER)}`,
+            );
+
+            expect(res.status).toBe(200);
+            expect(res.body.user).toEqual({ id: 42, username: "auth_test" });
+        });
     });
 
     it("sends a non-token failure to the error handler as a 500, not a 401", async () => {
