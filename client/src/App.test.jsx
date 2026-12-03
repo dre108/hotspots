@@ -15,12 +15,29 @@ describe("page routing", () => {
         ["/", "Browse spots"],
         ["/hotspots", "Top Hotspots"],
         ["/spots/new", "Add a spot"],
-        ["/spots/12", "Spot 12"],
         ["/login", "Log in"],
         ["/signup", "Sign up"],
     ])("shows the right page at %s", async (path, heading) => {
         await renderApp(path);
         expect(pageHeading()).toHaveTextContent(heading);
+    });
+
+    it("shows a spot's page at /spots/:id, asking the API for that id", async () => {
+        const spot = {
+            id: 12,
+            name: "Spot Twelve",
+            category: "Park",
+            address: "12 Elm Rd",
+            createdAt: "2026-12-01T12:00:00.000Z",
+            createdBy: { id: 1, username: "dre" },
+            reviewCount: 0,
+            averageRating: null,
+            isHotspot: false,
+        };
+        await renderApp("/spots/12", {
+            handlers: { "GET /spots/12": { status: 200, body: spot }, "GET /spots/12/reviews": { status: 200, body: [] } },
+        });
+        expect(await screen.findByRole("heading", { level: 1, name: "Spot Twelve" })).toBeInTheDocument();
     });
 
     it("treats /spots/new as the add-a-spot page, not a spot with the id 'new'", async () => {

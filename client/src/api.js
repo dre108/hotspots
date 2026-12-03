@@ -10,6 +10,13 @@ export class ApiError extends Error {
     }
 }
 
+// True when the API itself couldn't be reached: no answer at all (status 0),
+// or 502/503/504 from a proxy in front of it (Vite's dev proxy answers 502
+// with an empty body when the API is down; hosts like Render do the same).
+export function isUnreachable(error) {
+    return [0, 502, 503, 504].includes(error?.status);
+}
+
 // Every call to the Express API goes through here. In development Vite passes
 // /api/... on to the API (see vite.config.js). The login cookie rides along on
 // its own: the browser sends it with same-origin requests, and page code never

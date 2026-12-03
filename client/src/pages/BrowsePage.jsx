@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { apiFetch } from "../api.js";
+import { apiFetch, isUnreachable } from "../api.js";
 import FormField from "../components/FormField.jsx";
 import SpotCard from "../components/SpotCard.jsx";
 import { CATEGORIES } from "../spots/categories.js";
@@ -137,12 +137,8 @@ function Results({ loading, spots, error, filtered, onRetry }) {
     );
 }
 
-// 502, 503 and 504 come from a proxy in front of the API when the API doesn't
-// answer: Vite's dev proxy (a 502 with an empty body) or a host like Render.
-const UNREACHABLE = [0, 502, 503, 504];
-
 function errorMessage(error) {
-    if (UNREACHABLE.includes(error.status)) {
+    if (isUnreachable(error)) {
         return "Can't reach the server. Check your connection and try again.";
     }
     // 400: the server says which filter it rejected, e.g. an unknown category.
