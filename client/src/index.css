@@ -1,0 +1,44 @@
+/* Bare-bones base styles so the pages are readable. The real look comes later. */
+:root {
+    font-family: system-ui, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.5;
+    color-scheme: light dark;
+}
+
+body {
+    margin: 0;
+}
+
+.site-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 2rem;
+    padding: 1rem 1.5rem;
+    border-bottom: 1px solid #8884;
+}
+
+.brand {
+    font-weight: 700;
+    font-size: 1.25rem;
+    text-decoration: none;
+    color: inherit;
+}
+
+.site-header nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+/* NavLink adds the "active" class to the current page's link. */
+.site-header nav a.active {
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+main {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 1.5rem;
+}
