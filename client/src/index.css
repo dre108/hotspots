@@ -37,6 +37,50 @@ body {
     text-decoration: underline;
 }
 
+.account {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    margin-left: auto;
+}
+
+form {
+    display: grid;
+    gap: 1rem;
+    max-width: 24rem;
+}
+
+.form-field {
+    display: grid;
+    gap: 0.25rem;
+}
+
+.form-field input {
+    font: inherit;
+    padding: 0.4rem 0.5rem;
+}
+
+.form-hint,
+.form-error {
+    margin: 0;
+    font-size: 0.875rem;
+}
+
+.form-hint {
+    opacity: 0.75;
+}
+
+.form-error {
+    color: #c62828;
+}
+
+button {
+    font: inherit;
+    padding: 0.4rem 0.9rem;
+    cursor: pointer;
+}
+
 main {
     max-width: 960px;
     margin: 0 auto;
