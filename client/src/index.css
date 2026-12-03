@@ -86,3 +86,65 @@ main {
     margin: 0 auto;
     padding: 1.5rem;
 }
+
+/* Browse: search box, category and button side by side, wrapping on narrow
+   screens. Overrides the single-column layout of the other forms. */
+.search-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    max-width: none;
+    margin-bottom: 1.5rem;
+}
+
+.search-form .form-field {
+    flex: 1 1 12rem;
+}
+
+.form-field select {
+    font: inherit;
+    padding: 0.4rem 0.5rem;
+}
+
+/* Same height for the search box and the dropdown, so their labels line up. */
+.search-form input,
+.search-form select {
+    box-sizing: border-box;
+    height: 2.5rem;
+}
+
+.spot-list {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 1rem;
+}
+
+.spot-card {
+    padding: 1rem;
+    border: 1px solid #8884;
+    border-radius: 0.5rem;
+}
+
+.spot-card h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1.15rem;
+}
+
+.spot-card p {
+    margin: 0.25rem 0 0;
+}
+
+.spot-meta {
+    opacity: 0.8;
+}
+
+.hotspot-badge {
+    display: inline-block;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    background: #e65100;
+    color: #fff;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
