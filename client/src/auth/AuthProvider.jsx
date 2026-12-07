@@ -54,7 +54,15 @@ export default function AuthProvider({ children }) {
         setUser(null);
     }, []);
 
-    const value = useMemo(() => ({ user, login, signup, logout }), [user, login, signup, logout]);
+    // A page got a 401: the login cookie expired (it lasts an hour) or was
+    // cleared. The server already treats us as logged out; this catches the
+    // app up, so the header shows Log in and the Log in page doesn't bounce.
+    const sessionExpired = useCallback(() => setUser(null), []);
+
+    const value = useMemo(
+        () => ({ user, login, signup, logout, sessionExpired }),
+        [user, login, signup, logout, sessionExpired],
+    );
 
     return <AuthContext value={value}>{children}</AuthContext>;
 }

@@ -180,6 +180,7 @@ describe("log in page", () => {
 
     it.each([
         ["the server can't be reached", OFFLINE, "Can't reach the server."],
+        ["the proxy answers 502 (API down)", { status: 502 }, "Can't reach the server."],
         ["the server fails", { status: 500, body: { error: "Something went wrong." } }, "Something went wrong. Please try again."],
     ])("says so when %s", async (_, reply, message) => {
         const user = userEvent.setup();
@@ -200,6 +201,27 @@ describe("log in page", () => {
         expect(screen.getByRole("button", { name: "Logging in..." })).toBeDisabled();
         reply.resolve({ status: 200, body: { token: "t", user: DRE } });
         expect(await screen.findByRole("button", { name: "Log out" })).toBeInTheDocument();
+    });
+
+    it("goes to Browse, not another site, when the way back isn't a page in the app", async () => {
+        const user = userEvent.setup();
+        fakeApi({
+            "GET /auth/me": { status: 401, body: { error: "Sign in required." } },
+            "GET /spots": { status: 200, body: [] },
+            "POST /auth/login": { status: 200, body: { token: "t", user: DRE } },
+        });
+        render(
+            <MemoryRouter initialEntries={[{ pathname: "/login", state: { from: "//evil.example/" } }]}>
+                <AuthProvider>
+                    <App />
+                </AuthProvider>
+            </MemoryRouter>,
+        );
+        await screen.findByRole("navigation", { name: "Account" });
+
+        await fillAndSubmit(user);
+
+        await expectBrowsePage();
     });
 
     it("sends someone who is already logged in to Browse", async () => {
@@ -279,6 +301,15 @@ describe("sign up page", () => {
             "At least 15 characters. A few random words work well. Password must be 15-128 characters.",
         );
         expect(screen.getByLabelText("Email")).not.toHaveAttribute("aria-invalid");
+    });
+
+    it("says can't reach the server when the proxy answers 502", async () => {
+        const user = userEvent.setup();
+        await renderApp("/signup", { handlers: { "POST /auth/signup": { status: 502 } } });
+
+        await fillAndSubmit(user);
+
+        expect(await screen.findByRole("alert")).toHaveTextContent("Can't reach the server.");
     });
 
     it("sends someone who is already logged in to Browse", async () => {

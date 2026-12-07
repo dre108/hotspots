@@ -5,7 +5,7 @@ import { createContext, useContext } from "react";
 // hot reload needs to swap it in place).
 export const AuthContext = createContext(null);
 
-// { user, login, signup, logout }. user is undefined while the app is still
+// { user, login, signup, logout, sessionExpired }. user is undefined while the app is still
 // asking the server, null when logged out, or { id, email, username, createdAt }.
 export function useAuth() {
     const auth = useContext(AuthContext);

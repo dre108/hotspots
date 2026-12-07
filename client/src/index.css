@@ -56,9 +56,15 @@ form {
     gap: 0.25rem;
 }
 
-.form-field input {
+/* Text boxes and dropdowns the same height in every form. Browsers size a
+   <select> border-box and an <input> content-box by default, so without
+   this a dropdown comes out a few pixels shorter than the box above it. */
+.form-field input,
+.form-field select {
     font: inherit;
     padding: 0.4rem 0.5rem;
+    box-sizing: border-box;
+    height: 2.5rem;
 }
 
 .form-hint,
@@ -99,18 +105,6 @@ main {
 
 .search-form .form-field {
     flex: 1 1 12rem;
-}
-
-.form-field select {
-    font: inherit;
-    padding: 0.4rem 0.5rem;
-}
-
-/* Same height for the search box and the dropdown, so their labels line up. */
-.search-form input,
-.search-form select {
-    box-sizing: border-box;
-    height: 2.5rem;
 }
 
 .spot-list {

@@ -1,23 +1,27 @@
 import { useState } from "react";
-import { Link, Navigate } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import FormField from "../components/FormField.jsx";
 import { useAuth } from "../auth/auth-context.js";
 import { formErrorsFrom } from "../auth/form-errors.js";
+import { returnPath } from "../auth/return-path.js";
 
 const NO_ERRORS = { fields: {}, message: null };
 
 export default function LoginPage() {
     const { user, login } = useAuth();
+    // Set when a page sent us here to log in first (see return-path.js).
+    const { state } = useLocation();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [errors, setErrors] = useState(NO_ERRORS);
     const [submitting, setSubmitting] = useState(false);
 
-    // Logged in: go to Browse. This covers both arriving here already logged
-    // in and a login that just succeeded (login() updates user). "replace"
-    // swaps this page out of the history, so Back doesn't return to the form.
+    // Logged in: go back to the page that sent us here, or to Browse. This
+    // covers both arriving here already logged in and a login that just
+    // succeeded (login() updates user). "replace" swaps this page out of the
+    // history, so Back doesn't return to the form.
     if (user) {
-        return <Navigate to="/" replace />;
+        return <Navigate to={returnPath(state)} replace />;
     }
 
     async function handleSubmit(event) {
@@ -64,7 +68,11 @@ export default function LoginPage() {
                 </button>
             </form>
             <p>
-                New here? <Link to="/signup">Create an account</Link>
+                {/* state passes the way back along, in case they sign up instead. */}
+                New here?{" "}
+                <Link to="/signup" state={state}>
+                    Create an account
+                </Link>
             </p>
         </section>
     );

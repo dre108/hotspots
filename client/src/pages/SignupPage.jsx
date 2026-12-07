@@ -1,20 +1,24 @@
 import { useState } from "react";
-import { Link, Navigate } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import FormField from "../components/FormField.jsx";
 import { useAuth } from "../auth/auth-context.js";
 import { formErrorsFrom } from "../auth/form-errors.js";
+import { returnPath } from "../auth/return-path.js";
 
 const NO_ERRORS = { fields: {}, message: null };
 
 export default function SignupPage() {
     const { user, signup } = useAuth();
+    // Set when a page sent us here to log in first (see return-path.js).
+    const { state } = useLocation();
     const [form, setForm] = useState({ email: "", username: "", password: "" });
     const [errors, setErrors] = useState(NO_ERRORS);
     const [submitting, setSubmitting] = useState(false);
 
-    // Logged in (already, or by the signup that just succeeded): go to Browse.
+    // Logged in (already, or by the signup that just succeeded): go back to
+    // the page that sent us here, or to Browse.
     if (user) {
-        return <Navigate to="/" replace />;
+        return <Navigate to={returnPath(state)} replace />;
     }
 
     // One handler for all three inputs: each input's name says which field.
@@ -76,7 +80,10 @@ export default function SignupPage() {
                 </button>
             </form>
             <p>
-                Already have an account? <Link to="/login">Log in</Link>
+                Already have an account?{" "}
+                <Link to="/login" state={state}>
+                    Log in
+                </Link>
             </p>
         </section>
     );
