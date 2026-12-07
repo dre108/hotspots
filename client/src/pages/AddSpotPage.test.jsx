@@ -221,6 +221,38 @@ describe("Add a spot: the form", () => {
         expect(await screen.findByRole("heading", { level: 1, name: "Browse spots" })).toBeInTheDocument();
     });
 
+    it("after a sign-up detour, Back from the new spot still goes to the page before the form", async () => {
+        const user = userEvent.setup();
+        fakeApi({
+            "GET /auth/me": NOT_LOGGED_IN,
+            "GET /spots": { status: 200, body: [] },
+            "POST /auth/signup": { status: 201, body: DRE },
+            "POST /auth/login": { status: 200, body: { token: "t", user: DRE } },
+            "POST /spots": { status: 201, body: NEW_SPOT },
+            ...NEW_SPOT_PAGE,
+        });
+        render(
+            <MemoryRouter initialEntries={["/", "/spots/new"]} initialIndex={1}>
+                <AuthProvider>
+                    <App />
+                    <BackButton />
+                </AuthProvider>
+            </MemoryRouter>,
+        );
+        await user.click(await main().findByRole("link", { name: "sign up" }));
+        await user.type(screen.getByLabelText("Email"), "dre@example.com");
+        await user.type(screen.getByLabelText("Username"), "dre");
+        await user.type(screen.getByLabelText("Password"), "correct horse battery");
+        await user.click(screen.getByRole("button", { name: "Sign up" }));
+        await screen.findByLabelText("Name");
+
+        await fillAndSubmit(user);
+        await screen.findByRole("heading", { level: 1, name: "Joe's Pizza" });
+        await user.click(screen.getByRole("button", { name: "Back" }));
+
+        expect(await screen.findByRole("heading", { level: 1, name: "Browse spots" })).toBeInTheDocument();
+    });
+
     it("disables the button while saving, so a double click adds one spot", async () => {
         const user = userEvent.setup();
         const reply = deferred();
