@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Link, useParams } from "react-router";
 import { apiFetch, isUnreachable } from "../api.js";
+import { useAuth } from "../auth/auth-context.js";
 import RatingSummary from "../components/RatingSummary.jsx";
+import ReviewForm from "../components/ReviewForm.jsx";
 import { formatDate } from "../format.js";
 
 export default function SpotPage() {
@@ -11,6 +13,10 @@ export default function SpotPage() {
     // Bumped by "Try again" to repeat the same requests.
     const [attempt, setAttempt] = useState(0);
     const requestKey = `${id}#${attempt}`;
+    // Bumped after a review is saved, to fetch fresh numbers (the server
+    // works out the average and hotspot status). It isn't part of
+    // requestKey, so the page stays on screen instead of showing Loading.
+    const [refreshes, setRefreshes] = useState(0);
 
     // The last answer and which request it belongs to (see BrowsePage).
     const [result, setResult] = useState({ key: null, spot: null, reviews: null, error: null });
@@ -26,12 +32,25 @@ export default function SpotPage() {
                 if (!ignore) setResult({ key: requestKey, spot, reviews, error: null });
             })
             .catch((error) => {
-                if (!ignore) setResult({ key: requestKey, spot: null, reviews: null, error });
+                if (ignore) return;
+                // A failed refresh keeps the page that's already showing: the
+                // review was saved, only the fresh numbers didn't arrive.
+                setResult((shown) =>
+                    shown.key === requestKey && !shown.error
+                        ? shown
+                        : { key: requestKey, spot: null, reviews: null, error },
+                );
             });
         return () => {
             ignore = true;
         };
-    }, [id, requestKey]);
+    }, [id, requestKey, refreshes]);
+
+    // Show the saved review straight away, then fetch the fresh numbers.
+    function handleSaved(saved) {
+        setResult((shown) => ({ ...shown, reviews: withReview(shown.reviews, saved) }));
+        setRefreshes((n) => n + 1);
+    }
 
     if (result.key !== requestKey) {
         return (
@@ -58,6 +77,13 @@ export default function SpotPage() {
                 Added by {spot.createdBy.username} on {formatDate(spot.createdAt)}
             </p>
 
+            <YourReview
+                spotId={spot.id}
+                reviews={reviews}
+                onSaved={handleSaved}
+                onRefresh={() => setRefreshes((n) => n + 1)}
+            />
+
             <h2>Reviews</h2>
             {reviews.length === 0 ? (
                 <p>No one has reviewed this spot yet.</p>
@@ -70,6 +96,105 @@ export default function SpotPage() {
                     ))}
                 </ul>
             )}
+        </section>
+    );
+}
+
+// An edited review replaces the old copy where it was; a new one goes
+// first, since the list is newest first.
+function withReview(reviews, saved) {
+    return reviews.some((r) => r.id === saved.id)
+        ? reviews.map((r) => (r.id === saved.id ? saved : r))
+        : [saved, ...reviews];
+}
+
+// What the logged-in user can do with their own review of this spot.
+function YourReview({ spotId, reviews, onSaved, onRefresh }) {
+    const { user, sessionExpired } = useAuth();
+    const [editing, setEditing] = useState(false);
+    // One line about what just happened (login expired, already reviewed).
+    // Kept here, not in the form, so it survives the form disappearing.
+    const [notice, setNotice] = useState(null);
+    // Names the section after its heading, for screen readers.
+    const headingId = useId();
+
+    // Still asking the server who's logged in: show nothing rather than a
+    // "log in" prompt that might flash and vanish.
+    if (user === undefined) return null;
+
+    const noticeLine = notice && (
+        <p role="alert" className="form-error">
+            {notice}
+        </p>
+    );
+
+    if (user === null) {
+        // Log in / Sign up bring the user back to this spot. replace: the
+        // login page takes this entry's place and then hands it back, so
+        // after logging in Back doesn't show this spot a second time.
+        const backHere = { from: `/spots/${spotId}` };
+        return (
+            <section className="your-review" aria-labelledby={headingId}>
+                <h2 id={headingId}>Your review</h2>
+                {noticeLine}
+                <p>
+                    <Link to="/login" state={backHere} replace>
+                        Log in
+                    </Link>{" "}
+                    or{" "}
+                    <Link to="/signup" state={backHere} replace>
+                        sign up
+                    </Link>{" "}
+                    to review this spot.
+                </p>
+            </section>
+        );
+    }
+
+    const mine = reviews.find((review) => review.user.id === user.id);
+
+    if (mine && !editing) {
+        return (
+            <section className="your-review" aria-labelledby={headingId}>
+                <h2 id={headingId}>Your review</h2>
+                {noticeLine}
+                <Review review={mine} />
+                <button
+                    type="button"
+                    onClick={() => {
+                        setNotice(null);
+                        setEditing(true);
+                    }}
+                >
+                    Edit your review
+                </button>
+            </section>
+        );
+    }
+
+    return (
+        <section className="your-review" aria-labelledby={headingId}>
+            <h2 id={headingId}>{mine ? "Edit your review" : "Write a review"}</h2>
+            {noticeLine}
+            <ReviewForm
+                spotId={spotId}
+                review={mine}
+                onSaved={(saved) => {
+                    setEditing(false);
+                    onSaved(saved);
+                }}
+                onCancel={mine ? () => setEditing(false) : undefined}
+                onExpired={() => {
+                    setNotice("Your login expired before the review was saved. Log in again to save it.");
+                    sessionExpired(); // this section re-renders as logged out
+                }}
+                onConflict={(message) => {
+                    // Reviewed in another tab: fetch the reviews, which brings
+                    // that review in, and this section switches to showing it.
+                    setNotice(message);
+                    onRefresh();
+                }}
+            />
         </section>
     );
 }

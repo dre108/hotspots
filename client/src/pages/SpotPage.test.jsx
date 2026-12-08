@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Link, MemoryRouter } from "react-router";
+import { Link, MemoryRouter, useNavigate } from "react-router";
 import App from "../App.jsx";
 import AuthProvider from "../auth/AuthProvider.jsx";
-import { fakeApi, renderApp } from "../test/render-app.jsx";
+import { DRE, bodiesSentTo, fakeApi, renderApp } from "../test/render-app.jsx";
 
 // Times are midday UTC so the shown date is the same in any time zone the
 // tests run in (Dec 1 12:00 UTC is Dec 1 from UTC-11 to UTC+11).
@@ -272,5 +272,436 @@ describe("Spot page: moving between spots", () => {
         slowPizza.resolve(ok(PIZZA)); // spot 7's answer turns up late
         await new Promise((r) => setTimeout(r, 20));
         expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Quiet Park");
+    });
+});
+
+// ---- Your review (A5.6) ----
+
+// DRE's own review of PIZZA.
+const MINE = {
+    id: 22,
+    rating: 3,
+    comment: "Decent.",
+    createdAt: "2026-12-04T12:00:00.000Z",
+    updatedAt: "2026-12-04T12:00:00.000Z",
+    user: { id: DRE.id, username: DRE.username },
+};
+const NOT_LOGGED_IN = { status: 401, body: { error: "Sign in required." } };
+
+// Renders spot 7 logged in as DRE (or logged out with user: null).
+async function renderAsDre({ reviews = [NEWER], handlers = {}, user = DRE } = {}) {
+    const result = await renderApp("/spots/7", { user, handlers: { ...spotHandlers(PIZZA, reviews), ...handlers } });
+    await screen.findByRole("heading", { level: 1, name: "Joe's Pizza" });
+    return result;
+}
+
+// The "Your review" section, whichever heading it has right now.
+function yourReview() {
+    return within(screen.getByRole("region", { name: /^(Your review|Write a review|Edit your review)$/ }));
+}
+
+async function chooseRating(user, value) {
+    await user.click(yourReview().getByRole("radio", { name: value }));
+}
+
+// A stand-in for the browser's Back button.
+function BackButton() {
+    const navigate = useNavigate();
+    return (
+        <button type="button" onClick={() => navigate(-1)}>
+            Back
+        </button>
+    );
+}
+
+describe("Spot page: who sees which review section", () => {
+    it("asks a logged-out visitor to log in or sign up", async () => {
+        await renderAsDre({ user: null });
+        const section = yourReview();
+        expect(screen.getByRole("region", { name: "Your review" })).toBeInTheDocument();
+        expect(section.getByRole("link", { name: "Log in" })).toHaveAttribute("href", "/login");
+        expect(section.getByRole("link", { name: "sign up" })).toHaveAttribute("href", "/signup");
+        expect(section.queryByRole("group", { name: "Rating" })).not.toBeInTheDocument();
+    });
+
+    it("gives a logged-in user with no review an empty form", async () => {
+        await renderAsDre();
+        expect(screen.getByRole("region", { name: "Write a review" })).toBeInTheDocument();
+        const radios = within(yourReview().getByRole("group", { name: "Rating" })).getAllByRole("radio");
+        expect(radios.map((r) => r.value)).toEqual(["1", "2", "3", "4", "5"]);
+        for (const radio of radios) expect(radio).not.toBeChecked();
+        expect(yourReview().getByLabelText("Comment (optional)")).toHaveValue("");
+        expect(yourReview().getByRole("button", { name: "Post review" })).toBeEnabled();
+        expect(yourReview().queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+    });
+
+    it("reads the rating hint along with the group", async () => {
+        await renderAsDre();
+        expect(yourReview().getByRole("group", { name: "Rating" })).toHaveAccessibleDescription("1 is poor, 5 is great.");
+    });
+
+    it("limits the comment to 1,000 characters", async () => {
+        await renderAsDre();
+        expect(yourReview().getByLabelText("Comment (optional)")).toHaveAttribute("maxlength", "1000");
+    });
+
+    it("doesn't count someone else's review as yours", async () => {
+        await renderAsDre({ reviews: [NEWER, OLDER_EDITED] });
+        expect(screen.getByRole("region", { name: "Write a review" })).toBeInTheDocument();
+    });
+
+    it("shows your review with an Edit button instead of the form", async () => {
+        await renderAsDre({ reviews: [NEWER, MINE] });
+        const section = yourReview();
+        expect(screen.getByRole("region", { name: "Your review" })).toBeInTheDocument();
+        expect(section.getByRole("article")).toHaveTextContent(/^dre · ★ 3 \/ 5 · Dec 4, 2026Decent\.$/);
+        expect(section.getByRole("button", { name: "Edit your review" })).toBeInTheDocument();
+        expect(section.queryByRole("group", { name: "Rating" })).not.toBeInTheDocument();
+    });
+
+    it("shows the spot, and no review section yet, while it's still asking who's logged in", async () => {
+        const slowMe = deferred();
+        fakeApi({ "GET /auth/me": () => slowMe.promise, ...spotHandlers(PIZZA, [NEWER, MINE]) });
+        render(
+            <MemoryRouter initialEntries={["/spots/7"]}>
+                <AuthProvider>
+                    <App />
+                </AuthProvider>
+            </MemoryRouter>,
+        );
+        // The spot answered first: the page is up, with no log-in prompt or form
+        // that might be wrong a moment later.
+        expect(await screen.findByRole("heading", { level: 1, name: "Joe's Pizza" })).toBeInTheDocument();
+        expect(screen.getByRole("heading", { level: 2, name: "Reviews" })).toBeInTheDocument();
+        expect(screen.queryByRole("region")).not.toBeInTheDocument();
+
+        slowMe.resolve(ok(DRE));
+        expect(await screen.findByRole("button", { name: "Edit your review" })).toBeInTheDocument();
+    });
+
+    it("fills the edit form with your review, and Cancel goes back without saving", async () => {
+        const user = userEvent.setup();
+        const { fetchMock } = await renderAsDre({ reviews: [MINE] });
+        await user.click(yourReview().getByRole("button", { name: "Edit your review" }));
+
+        expect(screen.getByRole("region", { name: "Edit your review" })).toBeInTheDocument();
+        expect(yourReview().getByRole("radio", { name: "3" })).toBeChecked();
+        expect(yourReview().getByLabelText("Comment (optional)")).toHaveValue("Decent.");
+        expect(yourReview().getByRole("button", { name: "Save changes" })).toBeInTheDocument();
+
+        await user.click(yourReview().getByRole("button", { name: "Cancel" }));
+        expect(screen.getByRole("region", { name: "Your review" })).toBeInTheDocument();
+        expect(bodiesSentTo(fetchMock, "PUT", "/spots/7/reviews/22")).toEqual([]);
+    });
+
+    it("fills an empty comment box when your review has no comment", async () => {
+        const user = userEvent.setup();
+        await renderAsDre({ reviews: [{ ...MINE, comment: null }] });
+        await user.click(yourReview().getByRole("button", { name: "Edit your review" }));
+        expect(yourReview().getByLabelText("Comment (optional)")).toHaveValue("");
+    });
+});
+
+describe("Spot page: writing and editing a review", () => {
+    it("posts the rating as a number, then shows your review and adds it to the top of the list", async () => {
+        const user = userEvent.setup();
+        const saved = { ...MINE, rating: 4, comment: "Great crust." };
+        // Like the real server: once the review is saved, the list includes it.
+        let reviews = [NEWER];
+        const { fetchMock } = await renderAsDre({
+            handlers: {
+                "GET /spots/7/reviews": () => ok(reviews),
+                "POST /spots/7/reviews": () => {
+                    reviews = [saved, NEWER];
+                    return { status: 201, body: saved };
+                },
+            },
+        });
+        await chooseRating(user, "4");
+        await user.type(yourReview().getByLabelText("Comment (optional)"), "Great crust.");
+        await user.click(yourReview().getByRole("button", { name: "Post review" }));
+
+        expect(await screen.findByRole("region", { name: "Your review" })).toBeInTheDocument();
+        expect(bodiesSentTo(fetchMock, "POST", "/spots/7/reviews")).toEqual([{ rating: 4, comment: "Great crust." }]);
+        expect(yourReview().getByRole("article")).toHaveTextContent(/^dre · ★ 4 \/ 5/);
+        const items = reviewItems();
+        expect(items[0]).toHaveTextContent("Great crust.");
+        expect(items[1]).toHaveTextContent("sam");
+    });
+
+    it("fetches the fresh rating after saving, without showing Loading", async () => {
+        const user = userEvent.setup();
+        const fresh = deferred();
+        let spotCalls = 0;
+        await renderAsDre({
+            handlers: {
+                "GET /spots/7": () => (++spotCalls === 1 ? ok(PIZZA) : fresh.promise),
+                "POST /spots/7/reviews": { status: 201, body: MINE },
+            },
+        });
+        await chooseRating(user, "3");
+        await user.click(yourReview().getByRole("button", { name: "Post review" }));
+        await screen.findByRole("region", { name: "Your review" });
+
+        // The refresh is on its way: the page stays, no Loading.
+        expect(spotCalls).toBe(2);
+        expect(screen.queryByText("Loading spot…")).not.toBeInTheDocument();
+        expect(screen.getByRole("heading", { level: 1, name: "Joe's Pizza" })).toBeInTheDocument();
+
+        fresh.resolve(ok({ ...PIZZA, reviewCount: 3, averageRating: 4, isHotspot: true }));
+        expect(await screen.findByText(/4\.0 \/ 5 · 3 reviews$/)).toBeInTheDocument();
+        expect(screen.getByText("Hotspot")).toBeInTheDocument();
+    });
+
+    it("keeps the page and your saved review when the refresh fails", async () => {
+        const user = userEvent.setup();
+        let spotCalls = 0;
+        await renderAsDre({
+            handlers: {
+                "GET /spots/7": () => (++spotCalls === 1 ? ok(PIZZA) : OFFLINE),
+                "POST /spots/7/reviews": { status: 201, body: MINE },
+            },
+        });
+        await chooseRating(user, "3");
+        await user.click(yourReview().getByRole("button", { name: "Post review" }));
+        await screen.findByRole("region", { name: "Your review" });
+        await new Promise((r) => setTimeout(r, 20));
+
+        expect(spotCalls).toBe(2);
+        expect(screen.queryByRole("heading", { name: "Couldn't load this spot" })).not.toBeInTheDocument();
+        expect(yourReview().getByText("Decent.")).toBeInTheDocument();
+        expect(reviewItems()[0]).toHaveTextContent("Decent.");
+    });
+
+    it("saves an edit with PUT and updates the review where it is in the list", async () => {
+        const user = userEvent.setup();
+        const edited = { ...MINE, rating: 5, comment: "Better than I thought.", updatedAt: "2026-12-05T12:00:00.000Z" };
+        let reviews = [NEWER, MINE];
+        const { fetchMock } = await renderAsDre({
+            handlers: {
+                "GET /spots/7/reviews": () => ok(reviews),
+                "PUT /spots/7/reviews/22": () => {
+                    reviews = [NEWER, edited];
+                    return ok(edited);
+                },
+            },
+        });
+        await user.click(yourReview().getByRole("button", { name: "Edit your review" }));
+        await chooseRating(user, "5");
+        const comment = yourReview().getByLabelText("Comment (optional)");
+        await user.clear(comment);
+        await user.type(comment, "Better than I thought.");
+        await user.click(yourReview().getByRole("button", { name: "Save changes" }));
+
+        expect(await screen.findByRole("region", { name: "Your review" })).toBeInTheDocument();
+        expect(bodiesSentTo(fetchMock, "PUT", "/spots/7/reviews/22")).toEqual([
+            { rating: 5, comment: "Better than I thought." },
+        ]);
+        expect(bodiesSentTo(fetchMock, "POST", "/spots/7/reviews")).toEqual([]);
+        const items = reviewItems();
+        expect(items).toHaveLength(2);
+        expect(items[1]).toHaveTextContent(/^dre · ★ 5 \/ 5 · Dec 4, 2026 \(edited\)Better than I thought\.$/);
+    });
+
+    it("sends no rating as null and shows the server's message on the rating", async () => {
+        const user = userEvent.setup();
+        const { fetchMock } = await renderAsDre({
+            handlers: {
+                "POST /spots/7/reviews": { status: 400, body: { errors: { rating: "Rating is required." } } },
+            },
+        });
+        await user.click(yourReview().getByRole("button", { name: "Post review" }));
+
+        expect(await yourReview().findByText("Rating is required.")).toBeInTheDocument();
+        expect(bodiesSentTo(fetchMock, "POST", "/spots/7/reviews")).toEqual([{ rating: null, comment: "" }]);
+        const group = yourReview().getByRole("group", { name: "Rating" });
+        expect(group).toHaveAccessibleDescription("1 is poor, 5 is great. Rating is required.");
+        for (const radio of within(group).getAllByRole("radio")) expect(radio).toHaveAttribute("aria-invalid", "true");
+    });
+
+    it("shows the server's message on the comment", async () => {
+        const user = userEvent.setup();
+        await renderAsDre({
+            handlers: {
+                "POST /spots/7/reviews": {
+                    status: 400,
+                    body: { errors: { comment: "Comment must be at most 1000 characters." } },
+                },
+            },
+        });
+        await chooseRating(user, "2");
+        await user.click(yourReview().getByRole("button", { name: "Post review" }));
+
+        const comment = yourReview().getByLabelText("Comment (optional)");
+        expect(await yourReview().findByText("Comment must be at most 1000 characters.")).toBeInTheDocument();
+        expect(comment).toHaveAttribute("aria-invalid", "true");
+        for (const radio of yourReview().getAllByRole("radio")) expect(radio).not.toHaveAttribute("aria-invalid");
+    });
+
+    it("disables the button while saving, so a double click posts one review", async () => {
+        const user = userEvent.setup();
+        const reply = deferred();
+        const { fetchMock } = await renderAsDre({ handlers: { "POST /spots/7/reviews": () => reply.promise } });
+        await chooseRating(user, "4");
+        await user.click(yourReview().getByRole("button", { name: "Post review" }));
+
+        const button = yourReview().getByRole("button", { name: "Saving…" });
+        expect(button).toBeDisabled();
+        await user.click(button);
+        expect(bodiesSentTo(fetchMock, "POST", "/spots/7/reviews")).toHaveLength(1);
+
+        reply.resolve({ status: 201, body: MINE });
+        expect(await screen.findByRole("region", { name: "Your review" })).toBeInTheDocument();
+    });
+});
+
+describe("Spot page: when saving a review goes wrong", () => {
+    it("logs you out and says so when your login expired", async () => {
+        const user = userEvent.setup();
+        await renderAsDre({ handlers: { "POST /spots/7/reviews": NOT_LOGGED_IN } });
+        await chooseRating(user, "4");
+        await user.click(yourReview().getByRole("button", { name: "Post review" }));
+
+        expect(await screen.findByRole("region", { name: "Your review" })).toBeInTheDocument();
+        expect(yourReview().getByRole("alert")).toHaveTextContent(
+            "Your login expired before the review was saved. Log in again to save it.",
+        );
+        expect(yourReview().getByRole("link", { name: "Log in" })).toBeInTheDocument();
+        // The header has caught up, too.
+        expect(within(screen.getByRole("navigation", { name: "Account" })).getByRole("link", { name: "Log in" })).toBeInTheDocument();
+    });
+
+    it("shows your existing review when you'd already reviewed it in another tab", async () => {
+        const user = userEvent.setup();
+        let reviewCalls = 0;
+        await renderAsDre({
+            handlers: {
+                "GET /spots/7/reviews": () => (++reviewCalls === 1 ? ok([NEWER]) : ok([NEWER, MINE])),
+                "POST /spots/7/reviews": { status: 409, body: { error: "You've already reviewed this spot." } },
+            },
+        });
+        await chooseRating(user, "4");
+        await user.click(yourReview().getByRole("button", { name: "Post review" }));
+
+        expect(await yourReview().findByRole("button", { name: "Edit your review" })).toBeInTheDocument();
+        expect(yourReview().getByRole("alert")).toHaveTextContent("You've already reviewed this spot.");
+        expect(yourReview().getByText("Decent.")).toBeInTheDocument();
+    });
+
+    it("shows the already-reviewed message straight away, before the reviews come back", async () => {
+        const user = userEvent.setup();
+        const slowReviews = deferred();
+        let reviewCalls = 0;
+        await renderAsDre({
+            handlers: {
+                "GET /spots/7/reviews": () => (++reviewCalls === 1 ? ok([NEWER]) : slowReviews.promise),
+                "POST /spots/7/reviews": { status: 409, body: { error: "You've already reviewed this spot." } },
+            },
+        });
+        await chooseRating(user, "4");
+        await user.click(yourReview().getByRole("button", { name: "Post review" }));
+
+        // The refresh hasn't answered yet: the form is still up, with the message.
+        expect(await yourReview().findByRole("alert")).toHaveTextContent("You've already reviewed this spot.");
+        expect(screen.getByRole("region", { name: "Write a review" })).toBeInTheDocument();
+
+        slowReviews.resolve(ok([NEWER, MINE]));
+        expect(await yourReview().findByRole("button", { name: "Edit your review" })).toBeInTheDocument();
+    });
+
+    it("clears that message when you start editing", async () => {
+        const user = userEvent.setup();
+        let reviewCalls = 0;
+        await renderAsDre({
+            handlers: {
+                "GET /spots/7/reviews": () => (++reviewCalls === 1 ? ok([]) : ok([MINE])),
+                "POST /spots/7/reviews": { status: 409, body: { error: "You've already reviewed this spot." } },
+            },
+        });
+        await chooseRating(user, "4");
+        await user.click(yourReview().getByRole("button", { name: "Post review" }));
+        await user.click(await yourReview().findByRole("button", { name: "Edit your review" }));
+
+        expect(yourReview().queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it.each([
+        [403, "You can only edit your own review."],
+        [404, "Review not found."],
+    ])("shows the server's own message for a %i", async (status, error) => {
+        const user = userEvent.setup();
+        await renderAsDre({
+            reviews: [MINE],
+            handlers: { "PUT /spots/7/reviews/22": { status, body: { error } } },
+        });
+        await user.click(yourReview().getByRole("button", { name: "Edit your review" }));
+        await user.click(yourReview().getByRole("button", { name: "Save changes" }));
+
+        expect(await yourReview().findByRole("alert")).toHaveTextContent(error);
+        expect(screen.getByRole("region", { name: "Edit your review" })).toBeInTheDocument();
+    });
+
+    it("keeps what you typed when the server can't be reached", async () => {
+        const user = userEvent.setup();
+        await renderAsDre({ handlers: { "POST /spots/7/reviews": OFFLINE } });
+        await chooseRating(user, "4");
+        await user.type(yourReview().getByLabelText("Comment (optional)"), "Great crust.");
+        await user.click(yourReview().getByRole("button", { name: "Post review" }));
+
+        expect(await yourReview().findByRole("alert")).toHaveTextContent("Can't reach the server.");
+        expect(yourReview().getByRole("radio", { name: "4" })).toBeChecked();
+        expect(yourReview().getByLabelText("Comment (optional)")).toHaveValue("Great crust.");
+        expect(yourReview().getByRole("button", { name: "Post review" })).toBeEnabled();
+    });
+
+    it("shows a general message for a server error", async () => {
+        const user = userEvent.setup();
+        await renderAsDre({
+            handlers: { "POST /spots/7/reviews": { status: 500, body: { error: "Internal server error." } } },
+        });
+        await chooseRating(user, "4");
+        await user.click(yourReview().getByRole("button", { name: "Post review" }));
+
+        expect(await yourReview().findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+    });
+});
+
+describe("Spot page: logging in to review", () => {
+    it.each([
+        ["Log in", async (user) => {
+            await user.type(screen.getByLabelText("Email"), "dre@example.com");
+            await user.type(screen.getByLabelText("Password"), "correct horse battery");
+            await user.click(screen.getByRole("button", { name: "Log in" }));
+        }],
+        ["sign up", async (user) => {
+            await user.type(screen.getByLabelText("Email"), "dre@example.com");
+            await user.type(screen.getByLabelText("Username"), "dre");
+            await user.type(screen.getByLabelText("Password"), "correct horse battery");
+            await user.click(screen.getByRole("button", { name: "Sign up" }));
+        }],
+    ])("%s brings you back to the form, and Back then leaves the spot", async (linkName, finish) => {
+        const user = userEvent.setup();
+        fakeApi({
+            "GET /auth/me": NOT_LOGGED_IN,
+            "GET /spots": ok([]),
+            "POST /auth/signup": { status: 201, body: DRE },
+            "POST /auth/login": ok({ token: "t", user: DRE }),
+            ...spotHandlers(PIZZA, [NEWER]),
+        });
+        render(
+            <MemoryRouter initialEntries={["/", "/spots/7"]} initialIndex={1}>
+                <AuthProvider>
+                    <App />
+                    <BackButton />
+                </AuthProvider>
+            </MemoryRouter>,
+        );
+        await screen.findByRole("region", { name: "Your review" });
+        await user.click(yourReview().getByRole("link", { name: linkName }));
+        await finish(user);
+
+        expect(await screen.findByRole("region", { name: "Write a review" })).toBeInTheDocument();
+        await user.click(screen.getByRole("button", { name: "Back" }));
+        expect(await screen.findByRole("heading", { level: 1, name: "Browse spots" })).toBeInTheDocument();
     });
 });

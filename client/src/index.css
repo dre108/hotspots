@@ -67,6 +67,19 @@ form {
     height: 2.5rem;
 }
 
+/* Comment boxes grow downward only, so they never push past the form's width. */
+.form-field textarea {
+    font: inherit;
+    padding: 0.4rem 0.5rem;
+    box-sizing: border-box;
+    resize: vertical;
+}
+
+.form-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
 .form-hint,
 .form-error {
     margin: 0;
@@ -164,4 +177,47 @@ main {
     margin-top: 0.25rem;
     /* Keep the line breaks the reviewer typed. */
     white-space: pre-line;
+}
+
+/* Spot page: the logged-in user's own review, or the form to write one. */
+.your-review {
+    display: grid;
+    gap: 0.75rem;
+    justify-items: start;
+    margin: 1.5rem 0;
+}
+
+.your-review h2,
+.your-review p {
+    margin: 0;
+}
+
+.review-form {
+    width: 100%;
+}
+
+/* The rating's five radio buttons in a row, without the fieldset's box. */
+.rating-field {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.25rem;
+}
+
+.rating-field legend {
+    padding: 0;
+}
+
+.rating-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.rating-options label {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    cursor: pointer;
 }
