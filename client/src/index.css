@@ -127,6 +127,17 @@ main {
     gap: 1rem;
 }
 
+/* Top Hotspots: the same cards, numbered by rank. */
+.hotspot-ranking {
+    list-style: decimal;
+    padding-left: 2.5rem;
+}
+
+.hotspot-ranking li::marker {
+    font-weight: 700;
+    font-size: 1.15rem;
+}
+
 .spot-card {
     padding: 1rem;
     border: 1px solid #8884;
