@@ -40,9 +40,10 @@ export function bodiesSentTo(fetchMock, method, path) {
 export async function renderApp(path, { user = null, handlers = {} } = {}) {
     const fetchMock = fakeApi({
         "GET /auth/me": user ? { status: 200, body: user } : { status: 401, body: { error: "Sign in required." } },
-        // Browse (the "/" page) lists spots as soon as it shows; by default
-        // there are none. Tests that care pass their own "GET /spots".
+        // Browse (the "/" page) and Top Hotspots fetch their lists as soon as
+        // they show; by default both are empty. Tests that care pass their own.
         "GET /spots": { status: 200, body: [] },
+        "GET /hotspots": { status: 200, body: [] },
         ...handlers,
     });
     const result = render(
