@@ -101,6 +101,18 @@ describe("header", () => {
         expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't log out");
         expect(account()).toHaveTextContent("Logged in as dre");
     });
+
+    it.each([502, 503, 504])("stays logged in when logout gets a %i from the proxy", async (status) => {
+        // Vite's dev proxy answers 502 when the API is down: the cookie was
+        // never cleared, so showing "logged out" would be wrong.
+        const user = userEvent.setup();
+        await renderApp("/", { user: DRE, handlers: { "POST /auth/logout": { status } } });
+
+        await user.click(screen.getByRole("button", { name: "Log out" }));
+
+        expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't log out");
+        expect(account()).toHaveTextContent("Logged in as dre");
+    });
 });
 
 describe("log in page", () => {

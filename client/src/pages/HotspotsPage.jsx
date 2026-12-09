@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { apiFetch, isUnreachable } from "../api.js";
+import { isUnreachable } from "../api.js";
 import SpotCard from "../components/SpotCard.jsx";
 import { CATEGORIES } from "../spots/categories.js";
 import { HOTSPOT_RULE } from "../spots/hotspot-rule.js";
+import { useApiGet } from "../use-api-get.js";
 
 export default function HotspotsPage() {
     // The filter lives in the URL (/hotspots?category=Cafe), so a refresh keeps
@@ -12,27 +12,7 @@ export default function HotspotsPage() {
     const category = searchParams.get("category") ?? "";
     // The server's default is the top 10, so no limit is sent.
     const path = category ? `/hotspots?${new URLSearchParams({ category })}` : "/hotspots";
-
-    // Bumped by "Try again" to repeat the same request.
-    const [attempt, setAttempt] = useState(0);
-    const requestKey = `${path}#${attempt}`;
-
-    // The last answer and which request it belongs to (see BrowsePage).
-    const [result, setResult] = useState({ key: null, spots: null, error: null });
-
-    useEffect(() => {
-        let ignore = false; // set when the filter changes before this answer arrives
-        apiFetch(path)
-            .then((spots) => {
-                if (!ignore) setResult({ key: requestKey, spots, error: null });
-            })
-            .catch((error) => {
-                if (!ignore) setResult({ key: requestKey, spots: null, error });
-            });
-        return () => {
-            ignore = true;
-        };
-    }, [path, requestKey]);
+    const { loading, data: spots, error, retry } = useApiGet(path);
 
     function handleSubmit(event) {
         event.preventDefault(); // stop the browser's full-page form submit
@@ -62,13 +42,7 @@ export default function HotspotsPage() {
                 <button type="submit">Show</button>
             </form>
 
-            <Results
-                loading={result.key !== requestKey}
-                spots={result.spots}
-                error={result.error}
-                category={category}
-                onRetry={() => setAttempt((n) => n + 1)}
-            />
+            <Results loading={loading} spots={spots} error={error} category={category} onRetry={retry} />
         </section>
     );
 }
@@ -82,9 +56,15 @@ function Results({ loading, spots, error, category, onRetry }) {
         return (
             <div role="alert">
                 <p className="form-error">{errorMessage(error)}</p>
-                <button type="button" onClick={onRetry}>
-                    Try again
-                </button>
+                {/* A 400 means the filter itself was rejected: asking again
+                    would fail the same way, so offer the unfiltered list. */}
+                {error.status === 400 ? (
+                    <Link to="/hotspots">See all categories</Link>
+                ) : (
+                    <button type="button" onClick={onRetry}>
+                        Try again
+                    </button>
+                )}
             </div>
         );
     }

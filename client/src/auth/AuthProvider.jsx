@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { apiFetch, ApiError } from "../api.js";
+import { apiFetch, ApiError, isUnreachable } from "../api.js";
 import { AuthContext } from "./auth-context.js";
 
 export default function AuthProvider({ children }) {
@@ -47,9 +47,10 @@ export default function AuthProvider({ children }) {
         try {
             await apiFetch("/auth/logout", { method: "POST" });
         } catch (err) {
-            // Only "can't reach the server" is worth reporting; logout itself
-            // can't fail on the server side.
-            if (!(err instanceof ApiError) || err.status === 0) throw err;
+            // Only "can't reach the server" (including a proxy's 502/503/504)
+            // is worth reporting: then the cookie is still alive, so we stay
+            // logged in. Logout itself can't fail on the server side.
+            if (!(err instanceof ApiError) || isUnreachable(err)) throw err;
         }
         setUser(null);
     }, []);

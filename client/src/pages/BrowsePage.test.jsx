@@ -297,4 +297,29 @@ describe("Browse: when things go wrong", () => {
         });
         expect(screen.getByRole("alert")).toHaveTextContent(message);
     });
+
+    it("offers Clear search instead of Try again when the server rejects the search", async () => {
+        const user = userEvent.setup();
+        const message = "Category must be one of: Restaurant, Cafe, Bar, Park, Shop, Entertainment, Other.";
+        const { fetchMock } = await renderBrowse("/?search=pizza&category=Bakery", {
+            "GET /spots?search=pizza&category=Bakery": { status: 400, body: { errors: { category: message } } },
+            "GET /spots": ok(ALL),
+        });
+        const alert = screen.getByRole("alert");
+        // Asking again would send the same rejected search.
+        expect(within(alert).queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+
+        await user.click(within(alert).getByRole("link", { name: "Clear search" }));
+        expect(await screen.findByText("3 spots")).toBeInTheDocument();
+        expect(requestedUrls(fetchMock)).toEqual(["/api/spots?search=pizza&category=Bakery", "/api/spots"]);
+        expect(searchBox()).toHaveValue("");
+        expect(categorySelect()).toHaveValue("");
+    });
+
+    it("offers Try again, not Clear search, for errors that asking again can fix", async () => {
+        await renderBrowse("/?category=Cafe", { "GET /spots?category=Cafe": { status: 500, body: { error: "Internal server error." } } });
+        const alert = screen.getByRole("alert");
+        expect(within(alert).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+        expect(within(alert).queryByRole("link", { name: "Clear search" })).not.toBeInTheDocument();
+    });
 });
