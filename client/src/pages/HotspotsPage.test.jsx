@@ -235,6 +235,29 @@ describe("Top Hotspots: when things go wrong", () => {
         expect(screen.getByRole("alert")).toHaveTextContent(message);
     });
 
+    it("offers See all categories instead of Try again when the server rejects the filter", async () => {
+        const user = userEvent.setup();
+        const { fetchMock } = await renderHotspots("/hotspots?category=Zoo", {
+            "GET /hotspots?category=Zoo": { status: 400, body: { errors: { category: "Category must be one of: …" } } },
+            "GET /hotspots": ok(TOP),
+        });
+        const alert = screen.getByRole("alert");
+        // Asking again would send the same rejected filter.
+        expect(within(alert).queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+
+        await user.click(within(alert).getByRole("link", { name: "See all categories" }));
+        expect(await screen.findByText("Joe's Pizza")).toBeInTheDocument();
+        expect(requestedUrls(fetchMock)).toEqual(["/api/hotspots?category=Zoo", "/api/hotspots"]);
+        expect(categorySelect()).toHaveValue("");
+    });
+
+    it("offers Try again, not See all categories, for errors that asking again can fix", async () => {
+        await renderHotspots("/hotspots?category=Cafe", { "GET /hotspots?category=Cafe": OFFLINE });
+        const alert = screen.getByRole("alert");
+        expect(within(alert).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+        expect(within(alert).queryByRole("link", { name: "See all categories" })).not.toBeInTheDocument();
+    });
+
     it("shows a general message for a server error", async () => {
         await renderHotspots("/hotspots", { "GET /hotspots": { status: 500, body: { error: "Internal server error." } } });
         expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong loading hotspots. Please try again.");

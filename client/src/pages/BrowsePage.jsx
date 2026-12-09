@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { apiFetch, isUnreachable } from "../api.js";
+import { isUnreachable } from "../api.js";
 import FormField from "../components/FormField.jsx";
 import SpotCard from "../components/SpotCard.jsx";
 import { CATEGORIES } from "../spots/categories.js";
+import { useApiGet } from "../use-api-get.js";
 
 // The server's limit for the search text (server/src/spots/spots.validation.js).
 const SEARCH_MAX = 100;
@@ -20,28 +20,7 @@ export default function BrowsePage() {
     if (category) apiQuery.set("category", category);
     const queryString = apiQuery.toString();
 
-    // Bumped by "Try again" to repeat the same request.
-    const [attempt, setAttempt] = useState(0);
-    const requestKey = `${queryString}#${attempt}`;
-
-    // The last answer and which request it belongs to. While the newest
-    // request hasn't answered yet, the page shows "Loading" instead of
-    // results for an older search.
-    const [result, setResult] = useState({ key: null, spots: null, error: null });
-
-    useEffect(() => {
-        let ignore = false; // set when the search changes before this answer arrives
-        apiFetch(queryString ? `/spots?${queryString}` : "/spots")
-            .then((spots) => {
-                if (!ignore) setResult({ key: requestKey, spots, error: null });
-            })
-            .catch((error) => {
-                if (!ignore) setResult({ key: requestKey, spots: null, error });
-            });
-        return () => {
-            ignore = true;
-        };
-    }, [queryString, requestKey]);
+    const { loading, data: spots, error, retry } = useApiGet(queryString ? `/spots?${queryString}` : "/spots");
 
     function handleSubmit(event) {
         event.preventDefault(); // stop the browser's full-page form submit
@@ -84,13 +63,7 @@ export default function BrowsePage() {
                 <button type="submit">Search</button>
             </form>
 
-            <Results
-                loading={result.key !== requestKey}
-                spots={result.spots}
-                error={result.error}
-                filtered={queryString !== ""}
-                onRetry={() => setAttempt((n) => n + 1)}
-            />
+            <Results loading={loading} spots={spots} error={error} filtered={queryString !== ""} onRetry={retry} />
         </section>
     );
 }
@@ -104,9 +77,15 @@ function Results({ loading, spots, error, filtered, onRetry }) {
         return (
             <div role="alert">
                 <p className="form-error">{errorMessage(error)}</p>
-                <button type="button" onClick={onRetry}>
-                    Try again
-                </button>
+                {/* A 400 means the search itself was rejected: asking again
+                    would fail the same way, so offer a fresh start instead. */}
+                {error.status === 400 ? (
+                    <Link to="/">Clear search</Link>
+                ) : (
+                    <button type="button" onClick={onRetry}>
+                        Try again
+                    </button>
+                )}
             </div>
         );
     }
