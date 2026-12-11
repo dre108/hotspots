@@ -81,6 +81,17 @@ describe("Spot page: details", () => {
         expect(screen.queryByText("Hotspot")).not.toBeInTheDocument();
     });
 
+    it("links to Google Maps directions to the spot, in a new tab", async () => {
+        await renderSpot();
+        const link = screen.getByRole("link", { name: "Get directions (opens in a new tab)" });
+        const url = new URL(link.getAttribute("href"));
+        expect(url.origin + url.pathname).toBe("https://www.google.com/maps/dir/");
+        expect(url.searchParams.get("api")).toBe("1");
+        expect(url.searchParams.get("destination")).toBe("Joe's Pizza, 1 Main St");
+        expect(link).toHaveAttribute("target", "_blank");
+        expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    });
+
     it("asks the API for the spot and its reviews", async () => {
         const { fetchMock } = await renderSpot();
         const urls = fetchMock.mock.calls.map(([url]) => url).filter((url) => url.startsWith("/api/spots"));

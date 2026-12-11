@@ -5,6 +5,7 @@ import { useAuth } from "../auth/auth-context.js";
 import RatingSummary from "../components/RatingSummary.jsx";
 import ReviewForm from "../components/ReviewForm.jsx";
 import { formatDate } from "../format.js";
+import { directionsUrl } from "../spots/directions-url.js";
 
 export default function SpotPage() {
     // The :id part of the URL, as text: /spots/12 gives "12".
@@ -71,6 +72,14 @@ export default function SpotPage() {
             {spot.isHotspot && <p className="hotspot-badge">Hotspot</p>}
             <p className="spot-meta">
                 {spot.category} · {spot.address}
+            </p>
+            <p>
+                {/* A new tab keeps Hotspots open behind Maps. noopener: the
+                    Maps tab can't reach back into this page (window.opener);
+                    noreferrer: the spot's URL isn't sent to Google. */}
+                <a href={directionsUrl(spot)} target="_blank" rel="noopener noreferrer">
+                    Get directions (opens in a new tab)
+                </a>
             </p>
             <RatingSummary spot={spot} />
             <p className="spot-meta">
