@@ -32,4 +32,19 @@ describe("directionsUrl", () => {
         const url = directionsUrl({ name: "Café Olé", address: "5 Elm St\nChicago, IL" });
         expect(destinationOf(url)).toBe("Café Olé, 5 Elm St\nChicago, IL");
     });
+
+    it("adds the place id next to the destination when the spot has one", () => {
+        const params = new URL(directionsUrl({ name: "Joe's Pizza", address: "1 Main St", googlePlaceId: "ChIJ+a/b" }))
+            .searchParams;
+        expect(params.get("destination")).toBe("Joe's Pizza, 1 Main St");
+        expect(params.get("destination_place_id")).toBe("ChIJ+a/b");
+    });
+
+    it("leaves the place id out when the spot has none (typed in by hand)", () => {
+        for (const googlePlaceId of [null, undefined, ""]) {
+            const params = new URL(directionsUrl({ name: "Joe's Pizza", address: "1 Main St", googlePlaceId }))
+                .searchParams;
+            expect([...params.keys()]).toEqual(["api", "destination"]);
+        }
+    });
 });

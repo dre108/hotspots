@@ -33,11 +33,26 @@ spotsRouter.post("/", requireAuth, async (req, res) => {
         return res.status(400).json({ errors });
     }
 
-    const spot = await prisma.spot.create({
-        // The creator comes from the verified token, never from the request body.
-        data: { ...data, createdById: req.user.id },
-        select: SPOT_FIELDS,
-    });
+    let spot;
+    try {
+        spot = await prisma.spot.create({
+            // The creator comes from the verified token, never from the request body.
+            data: { ...data, createdById: req.user.id },
+            select: SPOT_FIELDS,
+        });
+    } catch (err) {
+        // P2002 = a unique rule failed. The only unique column a new spot can
+        // clash on is googlePlaceId: this place was already added. The
+        // database decides, so two people adding it at once can't both win.
+        if (err.code === "P2002" && data.googlePlaceId) {
+            const existing = await prisma.spot.findUnique({
+                where: { googlePlaceId: data.googlePlaceId },
+                select: { id: true },
+            });
+            return res.status(409).json({ error: "This place is already on Hotspots.", spotId: existing?.id ?? null });
+        }
+        throw err; // anything else goes to the shared error handler (500)
+    }
 
     // RFC 9110 section 15.3.2: a 201 names the new resource in the Location header.
     res.status(201).location(`/spots/${spot.id}`).json(await withRatingStats(spot));

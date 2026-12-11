@@ -80,12 +80,47 @@ describe("POST /spots", () => {
         expect(saved.createdById).toBe(user.id);
     });
 
-    it("ignores coordinates and a Google place id sent by the user", async () => {
-        const res = await postSpot({ ...NEW_SPOT, latitude: 41.88, longitude: -87.63, googlePlaceId: "ChIJ-made-up" });
+    it("ignores coordinates sent without a place id (only a picked place has them)", async () => {
+        const res = await postSpot({ ...NEW_SPOT, latitude: 41.88, longitude: -87.63 });
 
         expect(res.status).toBe(201);
         const saved = await prisma.spot.findUnique({ where: { id: res.body.id } });
         expect(saved).toMatchObject({ latitude: null, longitude: null, googlePlaceId: null });
+    });
+
+    it("saves a place picked from search with its place id and coordinates", async () => {
+        const res = await postSpot({ ...NEW_SPOT, googlePlaceId: " ChIJ-create-1 ", latitude: 41.88, longitude: -87.63 });
+
+        expect(res.status).toBe(201);
+        expect(res.body).toMatchObject({ googlePlaceId: "ChIJ-create-1", latitude: 41.88, longitude: -87.63 });
+        const saved = await prisma.spot.findUnique({ where: { id: res.body.id } });
+        expect(saved).toMatchObject({ googlePlaceId: "ChIJ-create-1", latitude: 41.88, longitude: -87.63 });
+    });
+
+    it("refuses the same place twice with 409 and the existing spot's id", async () => {
+        const first = await postSpot({ ...NEW_SPOT, googlePlaceId: "ChIJ-create-dup", latitude: 1, longitude: 2 });
+        const second = await postSpot(
+            { ...NEW_SPOT, name: "Joe's again", googlePlaceId: "ChIJ-create-dup", latitude: 1, longitude: 2 },
+            await createToken(otherUser),
+        );
+
+        expect(second.status).toBe(409);
+        expect(second.body).toEqual({ error: "This place is already on Hotspots.", spotId: first.body.id });
+        expect(await countMySpots()).toBe(1);
+    });
+
+    it("still allows any number of typed-in spots (no place id) with the same name and address", async () => {
+        expect((await postSpot(NEW_SPOT)).status).toBe(201);
+        expect((await postSpot(NEW_SPOT)).status).toBe(201);
+        expect(await countMySpots()).toBe(2);
+    });
+
+    it("returns 400 for bad place fields, and saves nothing", async () => {
+        const res = await postSpot({ ...NEW_SPOT, googlePlaceId: "ChIJ-create-bad", latitude: 91, longitude: -87.63 });
+
+        expect(res.status).toBe(400);
+        expect(res.body).toEqual({ errors: { latitude: "Latitude must be a number from -90 to 90." } });
+        expect(await countMySpots()).toBe(0);
     });
 
     it("refuses a request without a token and saves nothing", async () => {
