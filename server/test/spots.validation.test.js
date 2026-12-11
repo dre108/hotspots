@@ -11,10 +11,19 @@ describe("validateSpot", () => {
         expect(data).toEqual(VALID);
     });
 
-    it("keeps only name, category and address, whatever else is sent", () => {
-        const { data } = validateSpot({ ...VALID, createdById: 1, latitude: 41.9, googlePlaceId: "fake", id: 7 });
-
+    it("keeps only name, category and address (and place fields), whatever else is sent", () => {
+        const { data } = validateSpot({ ...VALID, createdById: 1, id: 7, createdAt: "2020-01-01" });
         expect(Object.keys(data).sort()).toEqual(["address", "category", "name"]);
+
+        const picked = validateSpot({ ...VALID, googlePlaceId: "ChIJ", latitude: 1, longitude: 2, createdById: 1 });
+        expect(Object.keys(picked.data).sort()).toEqual([
+            "address",
+            "category",
+            "googlePlaceId",
+            "latitude",
+            "longitude",
+            "name",
+        ]);
     });
 
     it("names every missing field, and handles no body at all", () => {
@@ -66,5 +75,81 @@ describe("validateSpot", () => {
         for (const category of ["Restaurant", "Cafe", "Bar", "Park", "Shop", "Entertainment", "Other"]) {
             expect(validateSpot({ ...VALID, category }).errors).toEqual({});
         }
+    });
+});
+
+describe("validateSpot: a place picked from search", () => {
+    const PLACE = { googlePlaceId: "ChIJjoes", latitude: 41.88, longitude: -87.63 };
+
+    it("keeps the trimmed place id and the coordinates", () => {
+        const { errors, data } = validateSpot({ ...VALID, ...PLACE, googlePlaceId: "  ChIJjoes " });
+        expect(errors).toEqual({});
+        expect(data).toEqual({ ...VALID, ...PLACE });
+    });
+
+    it("accepts a place with no coordinates at all (Google can leave them out)", () => {
+        const { errors, data } = validateSpot({ ...VALID, googlePlaceId: "ChIJjoes", latitude: null });
+        expect(errors).toEqual({});
+        expect(data).toEqual({ ...VALID, googlePlaceId: "ChIJjoes", latitude: null, longitude: null });
+    });
+
+    it("accepts the edges of the map: ±90 and ±180", () => {
+        for (const [latitude, longitude] of [
+            [90, 180],
+            [-90, -180],
+            [0, 0],
+        ]) {
+            expect(validateSpot({ ...VALID, ...PLACE, latitude, longitude }).errors).toEqual({});
+        }
+    });
+
+    it.each([
+        ["blank", "   "],
+        ["a number", 12345],
+        ["256 characters", "x".repeat(256)],
+    ])("rejects a place id that's %s", (_, googlePlaceId) => {
+        expect(validateSpot({ ...VALID, ...PLACE, googlePlaceId }).errors).toEqual({
+            googlePlaceId: "Place id must be text of 1 to 255 characters.",
+        });
+    });
+
+    it("allows a place id of exactly 255 characters", () => {
+        expect(validateSpot({ ...VALID, ...PLACE, googlePlaceId: "x".repeat(255) }).errors).toEqual({});
+    });
+
+    it.each([
+        ["91", 91],
+        ["-90.5", -90.5],
+        ["text", "41.88"],
+        ["NaN", NaN],
+        ["Infinity", Infinity],
+    ])("rejects a latitude of %s", (_, latitude) => {
+        expect(validateSpot({ ...VALID, ...PLACE, latitude }).errors).toEqual({
+            latitude: "Latitude must be a number from -90 to 90.",
+        });
+    });
+
+    it.each([
+        ["181", 181],
+        ["-180.5", -180.5],
+        ["text", "-87.63"],
+    ])("rejects a longitude of %s", (_, longitude) => {
+        expect(validateSpot({ ...VALID, ...PLACE, longitude }).errors).toEqual({
+            longitude: "Longitude must be a number from -180 to 180.",
+        });
+    });
+
+    it("rejects half a pair of coordinates", () => {
+        const message = { location: "Latitude and longitude must be sent together." };
+        expect(validateSpot({ ...VALID, googlePlaceId: "ChIJjoes", latitude: 41.88 }).errors).toEqual(message);
+        expect(validateSpot({ ...VALID, googlePlaceId: "ChIJjoes", longitude: -87.63, latitude: null }).errors).toEqual(
+            message,
+        );
+    });
+
+    it("ignores coordinates when no place id is sent", () => {
+        const { errors, data } = validateSpot({ ...VALID, latitude: 41.88, longitude: -87.63, googlePlaceId: null });
+        expect(errors).toEqual({});
+        expect(data).toEqual(VALID);
     });
 });

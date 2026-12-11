@@ -18,8 +18,45 @@ function checkText(value, label, max) {
     return { clean };
 }
 
-// Only name, category and address come from the user. Everything else on a spot
-// (who created it, coordinates, the Google place id) is set by the server.
+const PLACE_ID_MAX = 255;
+
+// A spot picked from place search (B1.3) also sends Google's place id and
+// its coordinates. Without a place id, coordinates are ignored: only a picked
+// place has them. With one, they come as a pair, or not at all (Google can
+// leave a place's location out). Returns the fields to save, or errors.
+function checkPlace({ googlePlaceId, latitude, longitude }) {
+    if (googlePlaceId === undefined || googlePlaceId === null) {
+        return { data: {} };
+    }
+    const errors = {};
+    const id = typeof googlePlaceId === "string" ? googlePlaceId.trim() : "";
+    if (id === "" || id.length > PLACE_ID_MAX) {
+        errors.googlePlaceId = `Place id must be text of 1 to ${PLACE_ID_MAX} characters.`;
+    }
+
+    const hasLat = latitude !== undefined && latitude !== null;
+    const hasLng = longitude !== undefined && longitude !== null;
+    if (hasLat !== hasLng) {
+        errors.location = "Latitude and longitude must be sent together.";
+    } else if (hasLat) {
+        // typeof + isFinite: "41.9", NaN and Infinity are all mistakes.
+        if (!(Number.isFinite(latitude) && latitude >= -90 && latitude <= 90)) {
+            errors.latitude = "Latitude must be a number from -90 to 90.";
+        }
+        if (!(Number.isFinite(longitude) && longitude >= -180 && longitude <= 180)) {
+            errors.longitude = "Longitude must be a number from -180 to 180.";
+        }
+    }
+
+    return {
+        errors,
+        data: { googlePlaceId: id, latitude: hasLat ? latitude : null, longitude: hasLng ? longitude : null },
+    };
+}
+
+// Name, category and address come from the user, plus the place fields when
+// the spot was picked from place search. Everything else on a spot (who
+// created it, when) is set by the server.
 export function validateSpot(body) {
     const errors = {};
     // Express 5 leaves req.body undefined when no body is sent.
@@ -38,9 +75,12 @@ export function validateSpot(body) {
         errors.category = `Category must be one of: ${CATEGORIES.join(", ")}.`;
     }
 
+    const place = checkPlace(body ?? {});
+    Object.assign(errors, place.errors);
+
     return {
         errors,
-        data: { name: checkedName.clean, category, address: checkedAddress.clean },
+        data: { name: checkedName.clean, category, address: checkedAddress.clean, ...place.data },
     };
 }
 
